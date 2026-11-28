@@ -13,6 +13,7 @@ import account
 import audio
 import audio_cache
 import ha
+import inband_dtmf
 import player
 import webhook
 from call_state_change import CallStateChange
@@ -27,6 +28,7 @@ from tone_digit import create_tone_digit_vector
 from post_action import PostAction
 
 CallCallback = Callable[[CallStateChange, str, 'Call'], None]
+INBAND_DUPLICATE_WINDOW = 0.6
 DtmfMethod = Union[Literal['in_band'], Literal['rfc2833'], Literal['sip_info']]
 
 
@@ -63,6 +65,9 @@ class Call(pj.Call):
         self.audio_media: Optional[pj.AudioMedia] = None
         self.recorder: Optional[pj.AudioMediaRecorder] = None
         self.tone_gen: Optional[pj.ToneGenerator] = None
+        self.inband_dtmf_port: Optional[inband_dtmf.InbandDtmfPort] = None
+        self.last_out_of_band_digit: Optional[tuple[str, float]] = None
+        self.last_inband_digit: Optional[tuple[str, float]] = None
 
         self.end_point = end_point
         self.account = sip_account
@@ -114,6 +119,7 @@ class Call(pj.Call):
             return
         if not self.connected:
             return
+        self.poll_inband_dtmf()
         timeout = self.menu and self.menu['timeout'] or DEFAULT_RING_TIMEOUT
         if time.time() - self.last_seen > timeout:
             log(self.account.config.index, f"Timeout of {timeout} triggered")
@@ -200,6 +206,8 @@ class Call(pj.Call):
                 self.player = None
                 self.audio_media = None
                 self.tone_gen = None
+                inband_dtmf.retire_port(self.inband_dtmf_port)
+                self.inband_dtmf_port = None
                 self.command_handler.forget_call(self.callback_id)
             case _:
                 log(self.account.config.index, f'Unknown state: {ci.state}')
@@ -211,16 +219,56 @@ class Call(pj.Call):
             if media.type == pj.PJMEDIA_TYPE_AUDIO and (media.status == pj.PJSUA_CALL_MEDIA_ACTIVE or media.status == pj.PJSUA_CALL_MEDIA_REMOTE_HOLD):
                 log(self.account.config.index, f'Connected media {media.status}')
                 self.audio_media = self.getAudioMedia(media_index)
+                self.attach_inband_dtmf_detector()
                 if self.requested_recording_filename and not self.recorder:
                     self.start_recording(self.requested_recording_filename)
 
     def onDtmfDigit(self, prm: pj.OnDtmfDigitParam) -> None:
+        now = time.time()
+        if self.is_duplicate_digit(prm.digit, self.last_inband_digit, now):
+            log(self.account.config.index, f'Ignoring DTMF digit {prm.digit}, already detected in-band')
+            return
+        self.last_out_of_band_digit = (prm.digit, now)
+        self.queue_pressed_digit(prm.digit)
+
+    def queue_pressed_digit(self, digit: str) -> None:
         if not self.playback_is_done and self.wait_for_audio_to_finish:
             self.reset_timeout()
             return
         self.stop_playback()
         self.reset_timeout()
-        self.pressed_digit_list.append(prm.digit)
+        self.pressed_digit_list.append(digit)
+
+    @staticmethod
+    def is_duplicate_digit(digit: str, other: Optional[tuple[str, float]], now: float) -> bool:
+        # PBXs may send the same key press in-band and as RFC 2833 / SIP INFO, count it only once
+        return other is not None and other[0] == digit and abs(now - other[1]) < INBAND_DUPLICATE_WINDOW
+
+    def attach_inband_dtmf_detector(self) -> None:
+        if not self.account.config.options.detect_inband_dtmf or not self.audio_media:
+            return
+        try:
+            if not self.inband_dtmf_port:
+                self.inband_dtmf_port = inband_dtmf.InbandDtmfPort()
+                self.inband_dtmf_port.create(f'inband-dtmf-{self.getId()}')
+            self.audio_media.startTransmit(self.inband_dtmf_port)
+            log(self.account.config.index, 'In-band DTMF detection attached')
+        except Exception as e:
+            log(self.account.config.index, f'Error: Could not attach in-band DTMF detection: {e}')
+            inband_dtmf.retire_port(self.inband_dtmf_port)
+            self.inband_dtmf_port = None
+
+    def poll_inband_dtmf(self) -> None:
+        if not self.inband_dtmf_port:
+            return
+        for digit in self.inband_dtmf_port.poll():
+            now = time.time()
+            if self.is_duplicate_digit(digit, self.last_out_of_band_digit, now):
+                log(self.account.config.index, f'Ignoring in-band DTMF digit {digit}, already received out-of-band')
+                continue
+            log(self.account.config.index, f'In-band DTMF digit detected: {digit}')
+            self.last_inband_digit = (digit, now)
+            self.queue_pressed_digit(digit)
 
     def handle_dtmf_digit(self, pressed_digit: str) -> None:
         log(self.account.config.index, f'onDtmfDigit: digit {pressed_digit}')

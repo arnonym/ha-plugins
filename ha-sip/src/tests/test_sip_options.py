@@ -18,6 +18,7 @@ class SipOptionsTest(unittest.TestCase):
         self.assertEqual(options.sdp_nat_rewrite_use, True)
         self.assertEqual(options.sip_outbound_use, True)
         self.assertEqual(options.reject_sip_code, 603)
+        self.assertEqual(options.detect_inband_dtmf, False)
 
     def test_parse_proxy(self):
         options = parse_sip_options('--proxy sip:example.com')
@@ -96,3 +97,10 @@ class SipOptionsTest(unittest.TestCase):
         options = parse_sip_options('--reject-sip-code 486')
         self.assertEqual(options.reject_sip_code, 486)
 
+    def test_parse_detect_inband_dtmf_enabled(self):
+        options = parse_sip_options('--detect-inband-dtmf enabled')
+        self.assertEqual(options.detect_inband_dtmf, True)
+
+    def test_parse_detect_inband_dtmf_disabled(self):
+        options = parse_sip_options('--detect-inband-dtmf off')
+        self.assertEqual(options.detect_inband_dtmf, False)

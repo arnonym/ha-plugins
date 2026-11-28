@@ -61,6 +61,7 @@ class SipOptions:
     sip_outbound_use: bool
     extract_headers: List[str]
     reject_sip_code: int
+    detect_inband_dtmf: bool
 
     def __init__(
         self,
@@ -76,6 +77,7 @@ class SipOptions:
         extract_headers: List[str],
         account_index: int,
         reject_sip_code: int,
+        detect_inband_dtmf: bool = False,
     ):
         self.proxy = proxy
         self.enable_ice = enable_ice
@@ -88,11 +90,14 @@ class SipOptions:
         self.sip_outbound_use = sip_outbound_use
         self.extract_headers = extract_headers
         self.reject_sip_code = reject_sip_code
+        self.detect_inband_dtmf = detect_inband_dtmf
         log(account_index, f'Proxy set to: {self.proxy}')
         log(account_index, f'ICE is enabled: {self.enable_ice}')
         log(account_index, f'TURN server is enabled: {self.turn_server is not None}')
         if self.extract_headers:
             log(account_index, f'Extract headers: {self.extract_headers}')
+        if self.detect_inband_dtmf:
+            log(account_index, 'In-band DTMF detection is enabled')
 
 
 def create_parser() -> ArgumentParser:
@@ -176,6 +181,12 @@ def create_parser() -> ArgumentParser:
         default=603,
         help='SIP response code used when rejecting incoming calls in reject mode (default: 603)'
     )
+    parser.add_argument(
+        '--detect-inband-dtmf',
+        choices=ALL_BOOL_VALUES,
+        default='disabled',
+        help='Detect DTMF tones inside the received audio, for PBXs that do not send RFC 2833 or SIP INFO (default: false)'
+    )
     return parser
 
 
@@ -204,4 +215,5 @@ def parse_sip_options(raw: str, account_index: int = 0) -> SipOptions:
         extract_headers=extract_headers,
         account_index=account_index,
         reject_sip_code=args.reject_sip_code,
+        detect_inband_dtmf=is_true(args.detect_inband_dtmf),
     )
