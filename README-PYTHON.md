@@ -142,7 +142,21 @@ webhook:
                         Comma-separated list of SIP headers to extract and include in webhooks (default: None)
   --reject-sip-code REJECT_SIP_CODE
                         SIP response code used when rejecting incoming calls in reject mode (default: 603)
+  --detect-inband-dtmf {enabled,enable,true,yes,on,1,disabled,disable,false,no,off,0}
+                        Detect DTMF tones inside the received audio, for PBXs that do not send RFC 2833 or SIP INFO (default: false)
 ```
+
+#### In-band DTMF
+
+Some PBXs send key presses only as audio tones inside the call ("in-band") instead of RFC 2833 events or SIP INFO
+messages. PJSIP does not detect those, so menus and PINs don't work: usually no digit or only the first digit
+arrives. An example is the AVM FRITZ!Box towards its IP phones: it sends all digits in-band and only the first one
+additionally as SIP INFO.
+
+With `--detect-inband-dtmf enabled` on the SIP account, ha-sip listens to the received audio and detects DTMF tones
+itself (Goertzel filter). Detected digits are handled exactly like regular DTMF digits (menus, PINs, `dtmf_digit`
+webhook). If the same digit also arrives as RFC 2833 or SIP INFO within 0.6 seconds, it is counted only once.
+The option is disabled by default.
 
 ## Usage
 
