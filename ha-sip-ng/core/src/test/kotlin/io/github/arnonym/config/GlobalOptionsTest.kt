@@ -124,6 +124,16 @@ class GlobalOptionsTest {
     }
 
     @Test
+    fun `user agent is unset by default`() {
+        GlobalOptions.parse("").userAgent shouldBe null
+    }
+
+    @Test
+    fun `parse user agent`() {
+        GlobalOptions.parse("--user-agent ha-sip/10.0").userAgent shouldBe "ha-sip/10.0"
+    }
+
+    @Test
     fun `parse mqtt defaults`() {
         val options = GlobalOptions.parse("")
         options.enableMqtt shouldBe false

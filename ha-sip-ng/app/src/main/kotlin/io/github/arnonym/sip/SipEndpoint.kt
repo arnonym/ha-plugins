@@ -24,6 +24,9 @@ fun createEndpoint(
     epConfig.logConfig.level = config.logLevel.toLong()
     epConfig.uaConfig.threadCnt = threadCount.toLong()
     epConfig.uaConfig.mainThreadOnly = false
+    if (!config.globalOptions.userAgent.isNullOrEmpty()) {
+        epConfig.uaConfig.userAgent = config.globalOptions.userAgent
+    }
     // Never auto-close the (null) sound device. It clocks the conference bridge, and
     // pjsua's default closes it after one second of silence -- taking the RTP transmit
     // path down with it, so an RFC 2833 `send_dtmf` later in a quiet call is accepted,
