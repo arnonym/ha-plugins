@@ -121,6 +121,10 @@ webhook:
                         starting at --rtp-port, e.g. a range of 100 with the default
                         --rtp-port allows 4000-4100 (default: 0, i.e. only --rtp-port
                         itself is used).
+  --user-agent USER_AGENT
+                        Value of the User-Agent header to send in SIP requests, e.g.
+                        "ha-sip". Some providers reject requests without one, e.g.
+                        with "403 Forbidden" (default: header is not sent)
   --debug-headers {enabled,enable,true,yes,on,1,disabled,disable,false,no,off,0}
                         Enable debug printing of all available SIP headers (default: disabled)
   --codecs CODECS       Comma-separated list of audio codecs to offer, highest priority

@@ -27,6 +27,7 @@ data class GlobalOptions(
     val codecs: List<String>,
     val textMedia: Boolean,
     val audioSampleRate: Int?,
+    val userAgent: String?,
 ) {
     companion object {
         fun parse(raw: String?): GlobalOptions {
@@ -51,6 +52,7 @@ data class GlobalOptions(
                 codecs = cmd.codecs?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
                 textMedia = cmd.textMedia,
                 audioSampleRate = cmd.audioSampleRate,
+                userAgent = cmd.userAgent,
             ).also { it.logSummary() }
         }
 
@@ -70,6 +72,7 @@ data class GlobalOptions(
         if (codecs.isNotEmpty()) log(null, "Offered codecs limited to: ${codecs.joinToString(", ")}")
         if (textMedia) log(null, "Text media (m=text) enabled")
         if (audioSampleRate != null) log(null, "Resampling all audio to $audioSampleRate Hz")
+        if (!userAgent.isNullOrEmpty()) log(null, "User-Agent: $userAgent")
         log(null, "MQTT Enabled: $enableMqtt")
         if (enableMqtt) {
             log(null, "MQTT Address: $mqttAddress")
@@ -115,6 +118,12 @@ private class GlobalOptionsCmd : NoOpCliktCommand(name = "global_options") {
                 "--rtp-port, e.g. a range of 100 with the default --rtp-port allows " +
                 "4000-4100 (default: 0, i.e. only --rtp-port itself is used).",
     ).int().default(0)
+    val userAgent: String? by option(
+        "--user-agent",
+        help =
+            "Value of the User-Agent header to send in SIP requests, e.g. \"ha-sip\". Some " +
+                "providers reject requests without one (default: header is not sent)",
+    )
     val debugHeaders: Boolean by option(
         "--debug-headers",
         help = "Enable debug printing of extracted SIP headers (default: disabled)",
